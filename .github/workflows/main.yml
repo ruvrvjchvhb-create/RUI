@@ -1,0 +1,104 @@
+name: RDP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-2022
+
+    steps:
+      # 1. Setup User
+      - name: Setup User
+        shell: powershell
+        run: |
+          $password = "P@ssw0rd123!"
+          net user runneradmin $password
+
+          Write-Host "===================="
+          Write-Host "USERNAME: runneradmin"
+          Write-Host "PASSWORD: $password"
+          Write-Host "===================="
+
+      # 2. Connect Tailscale
+      - name: Connect Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTH_KEY }}
+
+      # 3. Enable RDP (Full Fix)
+      - name: Enable RDP
+        shell: powershell
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name UserAuthentication -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Restart-Service TermService -Force
+
+      # 4. Install WinRAR
+      - name: Install WinRAR
+        shell: powershell
+        run: |
+          Invoke-WebRequest https://www.rarlab.com/rar/winrar-x64-621.exe -OutFile winrar.exe
+          Start-Process winrar.exe -ArgumentList "/S" -Wait
+
+          Write-Host "WinRAR Installed"
+
+      # 5. Install Undertale Mod Tool
+      - name: Install Undertale Mod Tool
+        shell: powershell
+        run: |
+         $url = "https://github.com/UnderminersTeam/UndertaleModTool/releases/download/0.8.4.1/UndertaleModTool_v0.8.4.1-Windows.zip"
+         Invoke-WebRequest $url -OutFile umt.zip
+         Expand-Archive umt.zip -DestinationPath "C:\UMT" -Force
+         
+         Write-Host "UMT Installed at C:\UMT"
+
+      # 6. Create Desktop Shortcut
+      - name: Create UMT Shortcut
+        shell: powershell
+        run: |
+          $WshShell = New-Object -comObject WScript.Shell
+          $Shortcut = $WshShell.CreateShortcut("C:\Users\runneradmin\Desktop\UMT.lnk")
+          $Shortcut.TargetPath = "C:\UMT\UndertaleModTool.exe"
+          $Shortcut.Save()
+
+      # 7. (Optional) Auto Run UMT
+      - name: Run UMT
+        shell: powershell
+        run: |
+          Start-Process "C:\UMT\UndertaleModTool.exe"
+
+      # 8. Get Tailscale IP
+      - name: Show RDP Info
+        shell: powershell
+        run: |
+          $ip = ""
+
+          for ($i=0; $i -lt 10; $i++) {
+            $ip = tailscale ip -4
+            if ($ip -ne "") { break }
+            Start-Sleep -Seconds 2
+          }
+
+          Write-Host "==========================="
+          Write-Host " RDP CONNECTION INFO"
+          Write-Host "---------------------------"
+          Write-Host "IP   : $ip"
+          Write-Host "USER : runneradmin"
+          Write-Host "PASS : P@ssw0rd123!"
+          Write-Host "PORT : 3389"
+          Write-Host "==========================="
+
+      # 9. KEEP ALIVE (WAJIB)
+      - name: Keep Alive
+        shell: powershell
+        run: |
+          Write-Host "==========================="
+          Write-Host " RDP READY - CONNECT NOW"
+          Write-Host "==========================="
+
+          for ($i=0; $i -lt 360; $i++) {
+            Start-Sleep -Seconds 60
+            Write-Host "Alive minute: $i"
+          }
